@@ -5,7 +5,7 @@
 - Qué corregí: Cree .env.example para guardar la estructura que debe tener un archivo de entorno.
 
 ## OpenAPI
-- Diferencias que encontró la comparación: …
+- Diferencias que encontró la comparación: Ninguna
 
 ## PR y versión
 - PR: link

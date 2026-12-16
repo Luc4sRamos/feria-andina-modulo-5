@@ -192,7 +192,7 @@ Base URL local: `http://localhost:3000/api`. Todos los errores se responden con 
 | `GET` | `/api/pedidos/:id` | JWT | Obtiene el detalle de un pedido si pertenece al comprador o a la cooperativa autenticada. |
 | `PATCH` | `/api/pedidos/:id/estado` | JWT · rol `cooperativa` | Cambia el estado del pedido (`recibido` → `preparado` → `entregado`). |
 
-Los endpoints protegidos esperan el encabezado `Authorization: Bearer <token>`. El contrato detallado, códigos de error y modelo de datos están en [`docs/api-pedidos.md`](docs/api-pedidos.md).
+Los endpoints protegidos esperan el encabezado `Authorization: Bearer <token>`. El contrato detallado, códigos de error y modelo de datos están en [`docs/api-pedidos.md`](docs/api-pedidos.md), y el contrato OpenAPI 3.1.0 legible por máquina (con `/api/productos` y `/api/pedidos`) en [`docs/openapi.yaml`](docs/openapi.yaml).
 
 ## Tests y calidad
 
@@ -216,6 +216,7 @@ Los tests de la API que escriben datos usan `DATA_DIR` apuntando a un directorio
 ## Documentación
 
 - [`docs/api-pedidos.md`](docs/api-pedidos.md): modelo de datos, contrato REST de pedidos y estrategia de tests.
+- [`docs/openapi.yaml`](docs/openapi.yaml): contrato OpenAPI 3.1.0 de `/api/productos` y `/api/pedidos` (esquemas, parámetros y códigos de error por operación).
 - [`docs/bitacora-m2.md`](docs/bitacora-m2.md), [`docs/bitacora-m3.md`](docs/bitacora-m3.md), [`docs/bitacora-m4.md`](docs/bitacora-m4.md): bitácoras de cada módulo.
 - [`docs/comparativa-m1.md`](docs/comparativa-m1.md): comparativa del módulo 1.
 - [`AGENTS.md`](AGENTS.md): convenciones y reglas para agentes de IA que trabajan en el repositorio.

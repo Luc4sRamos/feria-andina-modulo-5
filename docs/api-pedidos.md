@@ -93,6 +93,27 @@ Contrato mínimo del MVP para `pedidos` (sin pagos ni envíos). Todos los endpoi
 | `PATCH` | `/api/pedidos/:id/estado` | `{ "estado": "preparado" }` | `200 OK`: `{ "id": 15, "estado": "preparado", "actualizadoEn": "2026-12-03T22:45:00Z" }` | `400` `{ "error": "Estado inválido. Valores permitidos: recibido, preparado, entregado" }`<br>`401` `{ "error": "No autenticado" }`<br>`403` `{ "error": "Solo la cooperativa del pedido puede cambiar su estado" }`<br>`404` `{ "error": "Pedido no encontrado" }`<br>`409` `{ "error": "Transición de estado no permitida" }` |
 
 
+## Contrato OpenAPI (fuente de verdad de las rutas implementadas)
+
+El contrato legible por máquina está en [`openapi.yaml`](openapi.yaml) (OpenAPI **3.1.0**) y cubre los dos recursos implementados: `/api/productos` y `/api/pedidos`. Este documento describe el modelo de datos, la arquitectura y la estrategia de tests; ante cualquier diferencia de códigos de estado, esquemas o mensajes de error, **prevalece `openapi.yaml`**.
+
+Correspondencia entre operaciones del spec y rutas de Express:
+
+| Operación | Archivo de rutas | Autenticación |
+|---|---|---|
+| `GET /productos` | `api/src/rutas/productoRutas.ts` | Pública |
+| `POST /pedidos` | `api/src/rutas/pedidoRutas.ts` | JWT · rol `comprador` |
+| `GET /pedidos` | `api/src/rutas/pedidoRutas.ts` | JWT (cualquier rol) |
+| `GET /pedidos/{id}` | `api/src/rutas/pedidoRutas.ts` | JWT (cualquier rol, con control de pertenencia) |
+| `PATCH /pedidos/{id}/estado` | `api/src/rutas/pedidoRutas.ts` | JWT · rol `cooperativa` |
+
+Aclaraciones que el spec documenta y que conviene tener presentes al leer la tabla de arriba:
+
+- **`/productos` es público**: la afirmación "todos los endpoints requieren sesión autenticada" aplica solo a `pedidos`.
+- **Los listados son arrays planos**: `GET /productos` no devuelve envelope de paginación; `pagina` es el único parámetro de paginación y el tamaño de página está fijo en 20 registros (`limite`/`offset` enviados por el cliente se ignoran sin producir `400`).
+- **Precedencia de errores**: cada ruta ejecuta autenticación (`401`) → rol (`403`) → validación de `params`/`query`/`body` (`400`) → controlador. Por eso un `comprador` en `PATCH /pedidos/{id}/estado` recibe `403` aunque el `:id` sea inválido.
+- **`403` defensivos**: los `403` de `GET /pedidos` ("No tenés permiso para ver pedidos") y los `401` de los controladores no son alcanzables por HTTP con los middlewares actuales; se documentan como salvaguardas.
+
 ## Estructura de Carpetas
 
 Planificación de la arquitectura backend en `/api` (Node + Express + PostgreSQL + TypeScript estricto) alineada con `AGENTS.md`, el modelo de datos y el contrato REST de pedidos. Replica la convención `src/` + `test/` utilizada en `/web`, usa nombres del dominio en español (`pedido`, `producto`, `cooperativa`) y valida los tests con **Vitest** y **Supertest**.
