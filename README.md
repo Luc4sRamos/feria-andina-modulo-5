@@ -1,5 +1,7 @@
 # Feria Andina
 
+[![CI](https://github.com/Luc4sRamos/feria-andina-modulo-5/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Luc4sRamos/feria-andina-modulo-5/actions/workflows/ci.yml)
+
 Aplicación web full stack para la gestión de productos y pedidos de cooperativas, organizada en dos paquetes independientes:
 
 - **`api`**: API REST con Node.js, Express 5 y TypeScript. Expone catálogo de productos y gestión de pedidos con autenticación JWT y roles `comprador` / `cooperativa`.

@@ -8,8 +8,8 @@
 - Diferencias que encontró la comparación: Ninguna
 
 ## PR y versión
-- PR: link
-- Versión nueva y por qué (SemVer): …
+- PR: [link](https://github.com/Luc4sRamos/feria-andina-modulo-5/pull/1)
+- Versión nueva y por qué (SemVer): v1.0.0 | Porque se inicializa el registro de changelogs y versiones en esta version.
 
 ## Pipeline
 - Corrida en rojo: link · qué test rompí
