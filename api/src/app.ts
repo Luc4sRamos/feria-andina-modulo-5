@@ -13,7 +13,7 @@ app.use("/api", rutasApi);
  * evitando la página HTML por defecto de Express y manteniendo el contrato de errores.
  */
 app.use((_req, res) => {
-  res.status(404).json({ error: "Recurso no encontrado" });
+  res.status(404).json({ error: "Test de pipeline de CI" });
 });
 
 app.use(manejarErrores);
