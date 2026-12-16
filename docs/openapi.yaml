@@ -1,0 +1,767 @@
+openapi: 3.1.0
+
+info:
+  title: Feria Andina API
+  version: 1.0.0
+  summary: Catálogo de productos y gestión de pedidos de cooperativas.
+  description: |
+    Contrato OpenAPI de la API REST de Feria Andina (Express 5 + TypeScript).
+
+    ## Convenciones generales
+    - Todas las rutas se montan bajo el prefijo `/api` (ver `servers`).
+    - **Formato único de error:** toda respuesta no exitosa devuelve `{ "error": string }`.
+    - Los cuerpos de error de rutas inexistentes y JSON malformado se generan en la capa
+      HTTP y no pertenecen a ninguna operación:
+      - Ruta inexistente → `404 { "error": "Recurso no encontrado" }`.
+      - JSON malformado en el body → `400 { "error": "JSON inválido" }`.
+    - `500 { "error": "Error interno del servidor" }` es posible en cualquier operación.
+
+    ## Autenticación
+    Los endpoints protegidos esperan `Authorization: Bearer <JWT>`. El payload del token
+    debe incluir `id` (entero positivo), `rol` (`comprador` | `cooperativa`) y, cuando el
+    rol es `cooperativa`, `cooperativaId` (entero positivo). Sin token, con firma inválida
+    o con payload inválido la respuesta es `401 { "error": "No autenticado" }`.
+    La emisión del token no forma parte de este contrato (no existe endpoint de login).
+
+    ## Orden de validaciones (precedencia observable de errores)
+    Cada ruta ejecuta sus middlewares en orden: autenticación (`401`) → rol (`403`) →
+    validación de `params`/`query`/`body` (`400`) → controlador. Por eso, por ejemplo, un
+    usuario `comprador` que llama a `PATCH /api/pedidos/:id/estado` con un `:id` inválido
+    recibe `403` (el rol se evalúa antes que los parámetros), mientras que una
+    `cooperativa` con el mismo `:id` inválido recibe `400`.
+
+    ## Respuestas de listado
+    Los listados devuelven arrays JSON planos, sin envelope de paginación. La paginación de
+    productos usa un tamaño de página fijo (20) y no se puede cambiar por query.
+
+servers:
+  - url: http://localhost:3000/api
+    description: API local por defecto (variable de entorno `PORT`, valor por defecto 3000).
+
+tags:
+  - name: Productos
+    description: Catálogo público de productos activos por cooperativa.
+  - name: Pedidos
+    description: Confirmación, consulta y cambio de estado de pedidos.
+
+paths:
+  /productos:
+    get:
+      tags: [Productos]
+      summary: Listar productos activos de una cooperativa
+      description: |
+        Endpoint **público** (no requiere autenticación).
+
+        Devuelve únicamente productos con `activo = TRUE` de la cooperativa indicada,
+        ordenados por `id` ascendente y paginados de a 20 registros. La respuesta es un
+        array plano: no incluye total de registros ni eco de la página solicitada.
+
+        `pagina` es el único parámetro de paginación soportado. Cualquier otro parámetro
+        de query (por ejemplo `limite` u `offset`) se ignora en silencio y **no** produce
+        `400`.
+      operationId: listarProductos
+      parameters:
+        - name: cooperativaId
+          in: query
+          required: true
+          description: Identificador de la cooperativa dueña de los productos.
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: pagina
+          in: query
+          required: false
+          description: |
+            Número de página (base 1). Se aplica un tamaño de página fijo de 20 registros.
+            Si se omite, se usa la página 1.
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            default: 1
+      responses:
+        "200":
+          description: |
+            Productos activos de la página solicitada (0 a 20 elementos). Una página sin
+            resultados devuelve `[]`.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Producto"
+              examples:
+                listado:
+                  summary: Página con dos productos
+                  value:
+                    - id: 10
+                      cooperativaId: 1
+                      nombre: Miel andina
+                      descripcion: Miel pura de flores de altura 500g
+                      precio: 1250
+                      stock: 20
+                    - id: 11
+                      cooperativaId: 1
+                      nombre: Quinua real orgánica
+                      descripcion: Bolsa 1kg
+                      precio: 19.99
+                      stock: 15
+        "400":
+          $ref: "#/components/responses/SolicitudInvalida"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+
+  /pedidos:
+    post:
+      tags: [Pedidos]
+      summary: Confirmar un pedido
+      description: |
+        Requiere rol `comprador`. El `compradorId`, el `estado` inicial (`recibido`), el
+        precio unitario y el total se calculan en el servidor: cualquier campo extra
+        enviado en el body se descarta.
+
+        El stock de cada producto se valida y se descuenta de forma atómica. Si algún
+        producto no existe, está inactivo o no pertenece a la cooperativa indicada, la
+        operación completa falla con `404`.
+      operationId: crearPedido
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CrearPedidoRequest"
+            examples:
+              pedidoSimple:
+                summary: Un producto con cantidad 2
+                value:
+                  cooperativaId: 1
+                  items:
+                    - productoId: 10
+                      cantidad: 2
+      responses:
+        "201":
+          description: Pedido creado en estado `recibido`, con importes calculados en servidor.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PedidoCreado"
+              examples:
+                creado:
+                  summary: Pedido confirmado
+                  value:
+                    id: 15
+                    compradorId: 4
+                    cooperativaId: 1
+                    estado: recibido
+                    total: 2500
+                    creadoEn: "2026-12-03T22:30:00.000Z"
+                    items:
+                      - productoId: 10
+                        cantidad: 2
+                        precioUnitario: 1250
+                        subtotal: 2500
+        "400":
+          $ref: "#/components/responses/SolicitudInvalida"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "403":
+          $ref: "#/components/responses/SoloComprador"
+        "404":
+          $ref: "#/components/responses/RecursoNoEncontrado"
+        "409":
+          $ref: "#/components/responses/StockInsuficiente"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+
+    get:
+      tags: [Pedidos]
+      summary: Listar pedidos del usuario autenticado
+      description: |
+        Devuelve los pedidos del `comprador` autenticado o, si el rol es `cooperativa`,
+        los pedidos de su cooperativa. El orden es del más reciente al más antiguo.
+
+        El filtro `?estado=` es opcional. Enviarlo repetido (`?estado=a&estado=b`) produce
+        `400`; cualquier otro parámetro de query se ignora en silencio.
+      operationId: listarPedidos
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: estado
+          in: query
+          required: false
+          description: Filtra los pedidos por estado operativo. Si se omite, no se filtra.
+          schema:
+            $ref: "#/components/schemas/EstadoPedido"
+      responses:
+        "200":
+          description: Pedidos visibles para el usuario autenticado (puede ser `[]`).
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PedidoResumen"
+              examples:
+                listado:
+                  summary: Pedidos de un comprador
+                  value:
+                    - id: 15
+                      compradorId: 4
+                      cooperativaId: 1
+                      estado: recibido
+                      total: 2500
+                      creadoEn: "2026-12-03T22:30:00.000Z"
+        "400":
+          $ref: "#/components/responses/SolicitudInvalida"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "403":
+          $ref: "#/components/responses/SinPermisoListarPedidos"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+
+  /pedidos/{id}:
+    parameters:
+      - $ref: "#/components/parameters/PedidoId"
+    get:
+      tags: [Pedidos]
+      summary: Obtener el detalle de un pedido
+      description: |
+        Accesible para cualquier rol autenticado, siempre que el pedido pertenezca al
+        usuario: el `comprador` solo puede ver sus propios pedidos y la `cooperativa`
+        solo los de su cooperativa. Un pedido ajeno produce `403` (no `404`).
+      operationId: obtenerPedidoPorId
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Detalle del pedido, con nombre de producto e importes por ítem.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PedidoDetalle"
+              examples:
+                detalle:
+                  summary: Pedido con un ítem
+                  value:
+                    id: 15
+                    compradorId: 4
+                    cooperativaId: 1
+                    estado: recibido
+                    total: 2500
+                    creadoEn: "2026-12-03T22:30:00.000Z"
+                    actualizadoEn: "2026-12-03T22:30:00.000Z"
+                    items:
+                      - productoId: 10
+                        nombre: Miel andina
+                        cantidad: 2
+                        precioUnitario: 1250
+                        subtotal: 2500
+        "400":
+          $ref: "#/components/responses/ParametroInvalido"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "403":
+          $ref: "#/components/responses/SinPermisoVerPedido"
+        "404":
+          $ref: "#/components/responses/PedidoNoEncontrado"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+
+  /pedidos/{id}/estado:
+    parameters:
+      - $ref: "#/components/parameters/PedidoId"
+    patch:
+      tags: [Pedidos]
+      summary: Cambiar el estado de un pedido
+      description: |
+        Requiere rol `cooperativa` y que el pedido pertenezca a la cooperativa del token.
+
+        El flujo es secuencial y no permite retrocesos ni saltos:
+        `recibido` → `preparado` → `entregado`. Enviar el mismo estado actual o un salto
+        produce `409`.
+
+        Precedencia de errores: el rol se valida antes que el `:id` y el body, por lo que
+        un `comprador` recibe `403` incluso con parámetros inválidos.
+      operationId: actualizarEstadoPedido
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ActualizarEstadoRequest"
+            examples:
+              preparar:
+                summary: Pasar de recibido a preparado
+                value:
+                  estado: preparado
+      responses:
+        "200":
+          description: Estado actualizado correctamente.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PedidoEstadoActualizado"
+              examples:
+                actualizado:
+                  summary: Pedido preparado
+                  value:
+                    id: 15
+                    estado: preparado
+                    actualizadoEn: "2026-12-03T22:45:00.000Z"
+        "400":
+          $ref: "#/components/responses/SolicitudInvalida"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "403":
+          $ref: "#/components/responses/SoloCooperativaDelPedido"
+        "404":
+          $ref: "#/components/responses/PedidoNoEncontrado"
+        "409":
+          $ref: "#/components/responses/TransicionNoPermitida"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        Token JWT con payload `{ id, rol, cooperativaId? }`. El secreto se toma de
+        `JWT_SECRET` o, en su defecto, de `AUTH_SECRET`.
+
+  parameters:
+    PedidoId:
+      name: id
+      in: path
+      required: true
+      description: |
+        Identificador numérico del pedido. Debe ser un entero positivo sin ceros a la
+        izquierda (`0` y `01` son inválidos).
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+
+  schemas:
+    Error:
+      type: object
+      description: Formato uniforme de todas las respuestas de error de la API.
+      required: [error]
+      properties:
+        error:
+          type: string
+          description: Mensaje de error legible para el cliente.
+      additionalProperties: false
+
+    EstadoPedido:
+      type: string
+      description: Estado operativo del pedido dentro del flujo secuencial.
+      enum:
+        - recibido
+        - preparado
+        - entregado
+
+    Producto:
+      type: object
+      description: Producto activo expuesto en el catálogo público.
+      required:
+        - id
+        - cooperativaId
+        - nombre
+        - descripcion
+        - precio
+        - stock
+      properties:
+        id:
+          type: integer
+          format: int64
+          minimum: 1
+        cooperativaId:
+          type: integer
+          format: int64
+          minimum: 1
+        nombre:
+          type: string
+        descripcion:
+          type: [string, "null"]
+          description: Descripción breve del producto; `null` si no fue cargada.
+        precio:
+          type: number
+          format: double
+          minimum: 0
+          description: Precio unitario vigente, con hasta dos decimales.
+        stock:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Unidades disponibles en inventario.
+      additionalProperties: false
+
+    PedidoResumen:
+      type: object
+      description: Pedido sin detalle de ítems, tal como se devuelve en los listados.
+      required:
+        - id
+        - compradorId
+        - cooperativaId
+        - estado
+        - total
+        - creadoEn
+      properties:
+        id:
+          type: integer
+          format: int64
+          minimum: 1
+        compradorId:
+          type: integer
+          format: int64
+          minimum: 1
+        cooperativaId:
+          type: integer
+          format: int64
+          minimum: 1
+        estado:
+          $ref: "#/components/schemas/EstadoPedido"
+        total:
+          type: number
+          format: double
+          minimum: 0
+          description: Importe total del pedido, redondeado a dos decimales.
+        creadoEn:
+          type: string
+          format: date-time
+      additionalProperties: false
+
+    ItemPedidoDetalle:
+      type: object
+      description: Ítem de pedido con datos de producto, usado en el detalle.
+      required:
+        - productoId
+        - nombre
+        - cantidad
+        - precioUnitario
+        - subtotal
+      properties:
+        productoId:
+          type: integer
+          format: int64
+          minimum: 1
+        nombre:
+          type: string
+        cantidad:
+          type: integer
+          format: int64
+          minimum: 1
+        precioUnitario:
+          type: number
+          format: double
+          minimum: 0
+        subtotal:
+          type: number
+          format: double
+          minimum: 0
+      additionalProperties: false
+
+    PedidoDetalle:
+      type: object
+      description: Pedido completo con sus ítems.
+      required:
+        - id
+        - compradorId
+        - cooperativaId
+        - estado
+        - total
+        - creadoEn
+        - actualizadoEn
+        - items
+      properties:
+        id:
+          type: integer
+          format: int64
+          minimum: 1
+        compradorId:
+          type: integer
+          format: int64
+          minimum: 1
+        cooperativaId:
+          type: integer
+          format: int64
+          minimum: 1
+        estado:
+          $ref: "#/components/schemas/EstadoPedido"
+        total:
+          type: number
+          format: double
+          minimum: 0
+        creadoEn:
+          type: string
+          format: date-time
+        actualizadoEn:
+          type: string
+          format: date-time
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ItemPedidoDetalle"
+      additionalProperties: false
+
+    ItemPedidoEntrada:
+      type: object
+      description: |
+        Producto solicitado dentro de `POST /api/pedidos`. Los campos extra se descartan.
+      required: [productoId, cantidad]
+      properties:
+        productoId:
+          type: integer
+          format: int64
+          minimum: 1
+          description: |
+            Producto activo de la cooperativa indicada. No se admite repetir el mismo
+            `productoId` dentro de un pedido.
+        cantidad:
+          type: integer
+          format: int64
+          minimum: 1
+          description: Cantidad solicitada; debe ser mayor a 0.
+
+    CrearPedidoRequest:
+      type: object
+      description: |
+        Cuerpo de `POST /api/pedidos`. `compradorId`, `estado`, `precioUnitario` y `total`
+        se calculan en el servidor; si se envían, se descartan sin producir error.
+      required: [cooperativaId, items]
+      properties:
+        cooperativaId:
+          type: integer
+          format: int64
+          minimum: 1
+          description: Cooperativa a la que pertenecen los productos del pedido.
+        items:
+          type: array
+          minItems: 1
+          description: Lista no vacía de productos solicitados.
+          items:
+            $ref: "#/components/schemas/ItemPedidoEntrada"
+
+    ItemPedidoCreado:
+      type: object
+      description: |
+        Ítem confirmado en `201` de `POST /api/pedidos`. A diferencia de
+        `ItemPedidoDetalle`, no incluye el nombre del producto.
+      required:
+        - productoId
+        - cantidad
+        - precioUnitario
+        - subtotal
+      properties:
+        productoId:
+          type: integer
+          format: int64
+          minimum: 1
+        cantidad:
+          type: integer
+          format: int64
+          minimum: 1
+        precioUnitario:
+          type: number
+          format: double
+          minimum: 0
+        subtotal:
+          type: number
+          format: double
+          minimum: 0
+      additionalProperties: false
+
+    PedidoCreado:
+      type: object
+      description: Pedido recién confirmado, siempre en estado `recibido`.
+      required:
+        - id
+        - compradorId
+        - cooperativaId
+        - estado
+        - total
+        - creadoEn
+        - items
+      properties:
+        id:
+          type: integer
+          format: int64
+          minimum: 1
+        compradorId:
+          type: integer
+          format: int64
+          minimum: 1
+        cooperativaId:
+          type: integer
+          format: int64
+          minimum: 1
+        estado:
+          $ref: "#/components/schemas/EstadoPedido"
+        total:
+          type: number
+          format: double
+          minimum: 0
+        creadoEn:
+          type: string
+          format: date-time
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ItemPedidoCreado"
+      additionalProperties: false
+
+    ActualizarEstadoRequest:
+      type: object
+      description: Cuerpo de `PATCH /api/pedidos/:id/estado`. Los campos extra se descartan.
+      required: [estado]
+      properties:
+        estado:
+          $ref: "#/components/schemas/EstadoPedido"
+
+    PedidoEstadoActualizado:
+      type: object
+      description: Resultado del cambio de estado.
+      required: [id, estado, actualizadoEn]
+      properties:
+        id:
+          type: integer
+          format: int64
+          minimum: 1
+        estado:
+          $ref: "#/components/schemas/EstadoPedido"
+        actualizadoEn:
+          type: string
+          format: date-time
+      additionalProperties: false
+
+  responses:
+    SolicitudInvalida:
+      description: |
+        Datos de entrada inválidos. El mensaje depende del validador que falló, por ejemplo:
+        - `GET /productos`: `"Los parámetros de consulta son inválidos: cooperativaId es obligatorio y pagina debe ser un entero mayor a 0"`
+        - `GET /pedidos`: `"Estado de filtro inválido"`
+        - `GET /pedidos/{id}`: `"ID de pedido inválido"`
+        - `POST /pedidos`: `"El pedido debe incluir al menos un producto con cantidad mayor a 0"`
+        - `PATCH /pedidos/{id}/estado`: `"Estado inválido. Valores permitidos: recibido, preparado, entregado"`
+        - JSON malformado: `"JSON inválido"`
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+
+    ParametroInvalido:
+      description: El `:id` de la ruta no es un entero positivo válido.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error: ID de pedido inválido
+
+    NoAutenticado:
+      description: |
+        Falta el encabezado `Authorization`, el esquema no es `Bearer`, el token es
+        inválido/expiró, no hay secreto JWT configurado o el payload no cumple el formato.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error: No autenticado
+
+    SoloComprador:
+      description: El usuario autenticado no tiene rol `comprador`.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error: Solo un comprador puede confirmar pedidos
+
+    SinPermisoListarPedidos:
+      description: |
+        Respuesta defensiva del servicio: el usuario `cooperativa` no tiene una cooperativa
+        asignada. Con el middleware de autenticación actual este caso se resuelve antes con
+        `401`, por lo que en la práctica no se alcanza por HTTP.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error: No tenés permiso para ver pedidos
+
+    SinPermisoVerPedido:
+      description: |
+        El pedido existe pero pertenece a otro comprador o a otra cooperativa.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error: No tenés permiso para ver este pedido
+
+    SoloCooperativaDelPedido:
+      description: |
+        El usuario no tiene rol `cooperativa`, o el pedido pertenece a otra cooperativa.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error: Solo la cooperativa del pedido puede cambiar su estado
+
+    RecursoNoEncontrado:
+      description: La cooperativa indicada no existe, o algún producto no existe/está inactivo/no pertenece a la cooperativa.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error: Cooperativa o producto no encontrado
+
+    PedidoNoEncontrado:
+      description: No existe un pedido con el `:id` solicitado.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error: Pedido no encontrado
+
+    StockInsuficiente:
+      description: Algún producto del pedido no tiene stock suficiente para la cantidad solicitada.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error: Stock insuficiente para el producto solicitado
+
+    TransicionNoPermitida:
+      description: |
+        La transición solicitada no respeta el flujo `recibido` → `preparado` → `entregado`
+        (incluye enviar el mismo estado actual o retroceder).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error: Transición de estado no permitida
+
+    ErrorInterno:
+      description: Error inesperado no clasificado como error de dominio.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error: Error interno del servidor

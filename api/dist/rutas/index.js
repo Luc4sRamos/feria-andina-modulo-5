@@ -1,5 +1,7 @@
 import { Router } from "express";
 import { pedidoRutas } from "./pedidoRutas";
-/** Router principal montado bajo `/api` (incluye `/pedidos` y futuros recursos MVP). */
+import { productoRutas } from "./productoRutas";
+/** Router principal montado bajo `/api` (incluye `/pedidos`, `/productos` y futuros recursos MVP). */
 export const rutasApi = Router();
 rutasApi.use("/pedidos", pedidoRutas);
+rutasApi.use("/productos", productoRutas);

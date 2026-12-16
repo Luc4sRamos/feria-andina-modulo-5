@@ -1,5 +1,5 @@
 import { ejecutarEnTransaccion } from "../config/baseDatos";
-import { ErrorDominio, esTransicionEstadoValida, } from "../tipos/pedido";
+import { ErrorDominio, MENSAJES_ERROR_PEDIDO, esTransicionEstadoValida, } from "../tipos/pedido";
 /**
  * Redondea un importe numérico a 2 decimales evitando imprecisiones binarias.
  */
@@ -177,7 +177,7 @@ export async function actualizarEstadoPedidoEnBd(pedidoId, cooperativaId, nuevoE
             throw new ErrorDominio(404, "Pedido no encontrado");
         }
         if (pedido.cooperativa_id !== cooperativaId) {
-            throw new ErrorDominio(403, "Solo la cooperativa del pedido puede cambiar su estado");
+            throw new ErrorDominio(403, MENSAJES_ERROR_PEDIDO.soloCooperativaDelPedido);
         }
         if (!esTransicionEstadoValida(pedido.estado, nuevoEstado)) {
             throw new ErrorDominio(409, "Transición de estado no permitida");

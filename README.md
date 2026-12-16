@@ -34,6 +34,7 @@ Aplicación web full stack para la gestión de productos y pedidos de cooperativ
 │   ├── test/
 │   │   ├── integracion/       # Pruebas HTTP con Supertest
 │   │   └── unitarias/         # Pruebas de servicios y validaciones
+│   ├── .env.example           # Plantilla de variables de entorno (copiar a .env)
 │   ├── eslint.config.mjs
 │   ├── package.json
 │   ├── tsconfig.json
@@ -63,37 +64,62 @@ Aplicación web full stack para la gestión de productos y pedidos de cooperativ
 
 ## Requisitos
 
-- Node.js y npm.
-- No hay un `package.json` raíz ni un campo `engines`: las dependencias declaradas corresponden a Vite 6, Vitest 3 y Express 5, por lo que se recomienda **Node.js 20 o superior** (probado con tipos de Node 22).
+- **Node.js 22.9 o superior** y npm. Los scripts `dev` y `start` de la API usan `--env-file-if-exists`, disponible desde Node 22.9, para cargar `api/.env`. No hay un `package.json` raíz ni un campo `engines`; las dependencias declaradas corresponden a Vite 6, Vitest 3 y Express 5 (tipos de Node 22, probado con Node 22.21).
+- En Windows, PowerShell puede bloquear `npm` con el error `npm.ps1 cannot be loaded because running scripts is disabled`. Usá **Git Bash** (recomendado, permite ejecutar `npm` con normalidad) o invocá `npm.cmd` en su lugar.
 
 ## Instalación
 
-Las dependencias se instalan por separado en cada paquete:
+Las dependencias se instalan por separado en cada paquete. Los comandos están pensados para **Git Bash** en Windows (recomendado, porque `npm` se ejecuta sin restricciones); al final se incluye la variante de PowerShell.
 
 ```bash
+# Git Bash
 cd api
 npm install
+cp .env.example .env
 
 cd ../web
 npm install
 ```
 
+```powershell
+# PowerShell
+cd api
+npm install
+Copy-Item .env.example .env
+
+cd ..\web
+npm install
+```
+
+`api/.env` está ignorado por git: es tu configuración local y no se commitea. Si no lo creás, la API arranca igual con los valores por defecto.
+
 ## Variables de entorno
 
-No existe un archivo `.env.example` en el repositorio y las dependencias no incluyen `dotenv`, por lo que las variables deben definirse en el entorno del proceso (shell, IDE o sistema operativo) antes de iniciar la API.
+La plantilla `api/.env.example` documenta todas las variables que lee la API. Copiala a `api/.env` (paso incluido en la instalación) y ajustá los valores. Los scripts `npm run dev` y `npm start` cargan ese archivo automáticamente mediante `--env-file-if-exists=.env`, así que no hace falta exportar nada en la shell. Como las dependencias no incluyen `dotenv`, si necesitás sobrescribir un valor de forma puntual podés hacerlo desde el entorno del proceso.
+
+El orden de búsqueda de cada variable es: entorno del proceso (shell, IDE o sistema operativo) → `api/.env` → valor por defecto del código.
 
 | Variable | Paquete | Obligatoria | Valor por defecto | Descripción |
 |---|---|---|---|---|
 | `PORT` | `api` | No | `3000` | Puerto HTTP en el que escucha el servidor. |
 | `JWT_SECRET` | `api` | Sí para endpoints protegidos | — | Secreto usado para verificar tokens JWT Bearer. Si no está definida, se usa `AUTH_SECRET`. Sin secreto, los endpoints protegidos responden `401`. |
 | `AUTH_SECRET` | `api` | No | — | Alternativa de `JWT_SECRET` como secreto JWT. |
-| `DATA_DIR` | `api` | No | `api/data` | Directorio desde donde se leen y escriben las tablas JSON. Pensado para aislar datos en pruebas. |
+| `DATA_DIR` | `api` | No | `api/data` | Directorio desde donde se leen y escriben las tablas JSON. Se resuelve relativo al directorio de ejecución (desde `api/`, el valor `./data` apunta a `api/data`). Pensado para aislar datos en pruebas. |
 
-Ejemplo de ejecución con variables en PowerShell:
+Con `api/.env` copiado ya alcanza para `npm run dev`. Si el archivo no existe, la API arranca con `PORT=3000` y los endpoints protegidos responden `401` por falta de secreto.
+
+Override puntual sin editar `api/.env`:
+
+```bash
+# Git Bash
+cd api
+PORT=4000 JWT_SECRET="un-secreto-local" npm run dev
+```
 
 ```powershell
+# PowerShell
 cd api
-$env:PORT = "3000"
+$env:PORT = "4000"
 $env:JWT_SECRET = "un-secreto-local"
 npm run dev
 ```
@@ -102,7 +128,7 @@ El frontend no requiere variables de entorno: Vite hace proxy de `/api` hacia `h
 
 ## Ejecución local
 
-En dos terminales distintas:
+En dos terminales distintas. Los bloques usan **Git Bash**; abajo está el equivalente en PowerShell.
 
 ```bash
 # Terminal 1 - API
@@ -116,7 +142,19 @@ cd web
 npm run dev
 ```
 
-Luego abrí la URL que imprima Vite (por defecto `http://localhost:5173`). Las peticiones a `/api` desde el front se redirigen automáticamente a la API en el puerto `3000`.
+```powershell
+# PowerShell · Terminal 1 - API
+cd api
+npm run dev
+```
+
+```powershell
+# PowerShell · Terminal 2 - Frontend
+cd web
+npm run dev
+```
+
+Luego abrí la URL que imprima Vite (por defecto `http://localhost:5173`). Las peticiones a `/api` desde el front se redirigen automáticamente a la API en el puerto `3000`; si cambiás `PORT` en `api/.env`, actualizá también el proxy en `web/vite.config.ts`.
 
 ## Scripts disponibles
 
@@ -124,8 +162,8 @@ Luego abrí la URL que imprima Vite (por defecto `http://localhost:5173`). Las p
 
 | Script | Comando | Descripción |
 |---|---|---|
-| `npm run dev` | `tsx watch src/server.ts` | Ejecuta la API en modo desarrollo con recarga automática. |
-| `npm start` | `tsx src/server.ts` | Inicia la API sin watch. |
+| `npm run dev` | `tsx watch --env-file-if-exists=.env src/server.ts` | Ejecuta la API en modo desarrollo con recarga automática y carga `api/.env` si existe. |
+| `npm start` | `tsx --env-file-if-exists=.env src/server.ts` | Inicia la API sin watch y carga `api/.env` si existe. |
 | `npm run build` | `tsc -p tsconfig.build.json` | Compila TypeScript a `dist/`. |
 | `npm test` | `vitest run` | Ejecuta la suite de tests una vez. |
 | `npm run typecheck` | `tsc --noEmit` | Verifica tipos sin emitir archivos. |
@@ -154,9 +192,11 @@ Base URL local: `http://localhost:3000/api`. Todos los errores se responden con 
 | `GET` | `/api/pedidos/:id` | JWT | Obtiene el detalle de un pedido si pertenece al comprador o a la cooperativa autenticada. |
 | `PATCH` | `/api/pedidos/:id/estado` | JWT · rol `cooperativa` | Cambia el estado del pedido (`recibido` → `preparado` → `entregado`). |
 
-Los endpoints protegidos esperan el encabezado `Authorization: Bearer <token>`. El contrato detallado, códigos de error y modelo de datos están en [`docs/api-pedidos.md`](docs/api-pedidos.md).
+Los endpoints protegidos esperan el encabezado `Authorization: Bearer <token>`. El contrato detallado, códigos de error y modelo de datos están en [`docs/api-pedidos.md`](docs/api-pedidos.md), y el contrato OpenAPI 3.1.0 legible por máquina (con `/api/productos` y `/api/pedidos`) en [`docs/openapi.yaml`](docs/openapi.yaml).
 
 ## Tests y calidad
+
+Ejecutá los comandos desde Git Bash. En PowerShell usá `npm.cmd` si `npm` está bloqueado por la política de ejecución.
 
 ```bash
 # API: unitarias e integración
@@ -176,6 +216,7 @@ Los tests de la API que escriben datos usan `DATA_DIR` apuntando a un directorio
 ## Documentación
 
 - [`docs/api-pedidos.md`](docs/api-pedidos.md): modelo de datos, contrato REST de pedidos y estrategia de tests.
+- [`docs/openapi.yaml`](docs/openapi.yaml): contrato OpenAPI 3.1.0 de `/api/productos` y `/api/pedidos` (esquemas, parámetros y códigos de error por operación).
 - [`docs/bitacora-m2.md`](docs/bitacora-m2.md), [`docs/bitacora-m3.md`](docs/bitacora-m3.md), [`docs/bitacora-m4.md`](docs/bitacora-m4.md): bitácoras de cada módulo.
 - [`docs/comparativa-m1.md`](docs/comparativa-m1.md): comparativa del módulo 1.
 - [`AGENTS.md`](AGENTS.md): convenciones y reglas para agentes de IA que trabajan en el repositorio.
