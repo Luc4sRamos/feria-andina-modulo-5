@@ -219,4 +219,5 @@ Los tests de la API que escriben datos usan `DATA_DIR` apuntando a un directorio
 - [`docs/openapi.yaml`](docs/openapi.yaml): contrato OpenAPI 3.1.0 de `/api/productos` y `/api/pedidos` (esquemas, parámetros y códigos de error por operación).
 - [`docs/bitacora-m2.md`](docs/bitacora-m2.md), [`docs/bitacora-m3.md`](docs/bitacora-m3.md), [`docs/bitacora-m4.md`](docs/bitacora-m4.md): bitácoras de cada módulo.
 - [`docs/comparativa-m1.md`](docs/comparativa-m1.md): comparativa del módulo 1.
+- [`CHANGELOG.md`](CHANGELOG.md): historial de versiones del proyecto (formato Keep a Changelog, versionado SemVer).
 - [`AGENTS.md`](AGENTS.md): convenciones y reglas para agentes de IA que trabajan en el repositorio.
